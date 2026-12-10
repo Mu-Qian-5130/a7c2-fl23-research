@@ -37,17 +37,4 @@ def write_json(path, value):
 
 def load_settings():
     path = data_root() / 'desktop.json'
-    if not path.exists():
-        return {}
-    try:
-        value = json.loads(path.read_text(encoding='utf-8'))
-    except (ValueError, OSError):
-        value = None
-    if isinstance(value, dict):
-        return value
-    # Keep the unreadable file for diagnosis; the next save starts a fresh one.
-    try:
-        path.replace(path.with_name('desktop.invalid-%d.json' % time.time_ns()))
-    except OSError:
-        pass
-    return {}
+    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}

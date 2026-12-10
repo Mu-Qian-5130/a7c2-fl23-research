@@ -134,19 +134,18 @@ def test_loaded_disable_guard_is_mandatory_before_deletion(tmp_path):
     assert disk.data==before and not disk.events
 
 
-def test_speech_guards_alone_allow_restore_and_deletion(tmp_path):
-    """Issue #101: the former menu rows were White Balance presets, not a prerequisite."""
+def test_code_only_candidate_can_restore_but_must_load_gray_menu_before_deleting(tmp_path):
     disk=Disk();name=disk.names[0];target=b'restored voice'
-    reader=resourceworker.build('voice',tmp_path/'legacy-inspect')
+    reader=resourceworker.build('voice',tmp_path/'legacy-inspect',menu=False)
     before=disk.run(reader,menu_loaded=False)
     writer=resourceworker.build('voice',tmp_path/'legacy-restore',inventory=before,
-        targets={name:dict(bytes=len(target),sha256=sha256(target).hexdigest())})
+        targets={name:dict(bytes=len(target),sha256=sha256(target).hexdigest())},menu=False)
     disk.run(writer,2,payload=target,menu_loaded=False)
     disk.run(writer,3,menu_loaded=False)
     assert disk.data[disk.directory+'/'+name]==target and disk.readonly
-    _,writer,_=workers(tmp_path/'new',disk)
-    disk.run(writer,1,menu_loaded=False)
-    assert disk.directory+'/'+name not in disk.data
+    _,writer,_=workers(tmp_path/'new',disk);disk.events=[];before=dict(disk.data)
+    with pytest.raises(ValueError,match='status=-84'):disk.run(writer,1,menu_loaded=False)
+    assert disk.data==before and not disk.events
 
 
 def test_native_portrait_files_publish_then_remove_with_loaded_original_code(tmp_path):

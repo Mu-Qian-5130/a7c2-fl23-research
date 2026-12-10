@@ -32,9 +32,7 @@ def read_only_failure(state):
     """Only retry a failure with evidence that persistent writing never began."""
     if state.get('phase')!='NEEDS_REVIEW' or state.get('failed_during') not in ('READING','PLANNED','PREFLIGHT_VERIFIED'):
         return False
-    events=state.get('journal') or []
-    # A malformed journal cannot prove that writing never began.
-    if not isinstance(events,list) or not all(isinstance(e,dict) for e in events):return False
+    events=state.get('journal',[])
     if any(e.get('event')=='native_intent' and e.get('mode') in (1,2,3) for e in events):return False
     stages=[i for i,e in enumerate(events) if e.get('event')=='native_stage_intent']
     for n,index in enumerate(stages):

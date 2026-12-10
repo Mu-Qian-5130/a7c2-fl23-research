@@ -39,5 +39,5 @@ def test_cleanup_waits_for_disabled_settings_and_preserves_failure(tmp_path,fail
             with pytest.raises(TimeoutError):voicespace.run('voice_cleanup',dict(workspace=str(tmp_path),firmware='2.01',power_confirmed=True),tmp_path,factory=Camera)
         else:
             result=voicespace.run('voice_cleanup',dict(workspace=str(tmp_path),firmware='2.01',power_confirmed=True),tmp_path,factory=Camera)
-            assert result['voice_audio_removed'] and 'voice_menu_flags_verified' not in result
+            assert result['voice_audio_removed'] and result['voice_menu_flags_verified']
     assert events==['voice_disable','delete_files']

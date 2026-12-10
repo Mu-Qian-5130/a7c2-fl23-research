@@ -32,9 +32,6 @@ def durable(path,data):
     with path.open('xb') as stream:stream.write(data);stream.flush();os.fsync(stream.fileno())
 
 
-TRUST_TEMPS=('a7c2.trust.staged.so','a7c2.trust.result','a7c2.trust.chunk')
-
-
 class UsbPartition:
     camera_io=True
 
@@ -49,13 +46,6 @@ class UsbPartition:
         from looktool.devicesession import Camera
         from looktool.devicejob import Job,PROGRAM_PATHS
         with Camera(expected) as camera:
-            # Inert worker/request/report files left by an interrupted look,
-            # probe or recovery job would otherwise stop the runtime probe
-            # forever (issue #95). Archive them first, as fresh look jobs do;
-            # this install's own trust files stay for cleanup_prior/invoke.
-            from looktool.requestcleanup import supersede_temporary
-            supersede_temporary(camera,job.root/'evidence'/('superseded-temporary-'+uuid.uuid4().hex[:8]),
-                job.record,keep=TRUST_TEMPS)
             current={name:camera.read(path) for name,path in PROGRAM_PATHS.items()}
             camera.byte_checks=True;camera.pin_programs(current['appFw.so'],current['cpapp-b.bin'])
             runtime=Job._invoke(job,camera,'runtime',0)

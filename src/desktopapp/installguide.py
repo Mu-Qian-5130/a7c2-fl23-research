@@ -31,7 +31,7 @@ class InstallGuide(W.QWidget):
     def __init__(self,window):
         super().__init__();self.window=window
         self.pending=None;self.pending_args=None;self.built=None
-        self.configured=False;self.bound=False;self.panels=[];self.constraints={}
+        self.configured=False;self.bound=False;self.panels=[]
         self.setSizePolicy(W.QSizePolicy.Preferred,W.QSizePolicy.Maximum)
         outer=W.QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(10)
         outer.setAlignment(QtCore.Qt.AlignTop)
@@ -88,7 +88,6 @@ class InstallGuide(W.QWidget):
             column=home.itemAt(0).widget()
             placeholder=W.QWidget();W.QVBoxLayout(placeholder)
             self.panels.append((home,host,column,placeholder))
-            self.constraints[id(column)]=column.layout().sizeConstraint()
         if self.driver_pane is not None:
             self.driver_button=v.page_widgets['drivers'].findChild(W.QPushButton,'action_usb_prepare')
         self.build_button=v.page_widgets['firmware'].findChild(W.QPushButton,'action_firmware_build')
@@ -118,12 +117,6 @@ class InstallGuide(W.QWidget):
                 host.insertWidget(0,column);column.show()
             elif not in_guide and column.parentWidget() is host.parentWidget():
                 host.removeWidget(column)
-                widget=column
-                while widget is not None:  # Undo relayout's explicit minimums.
-                    widget.setMinimumHeight(0)
-                    if widget is self:break
-                    widget=widget.parentWidget() if widget is not column else host.parentWidget()
-                if column.layout() is not None:column.layout().setSizeConstraint(self.constraints.get(id(column),W.QLayout.SetDefaultConstraint))
                 item=home.replaceWidget(placeholder,column)
                 del item
                 placeholder.hide();column.show()
@@ -159,41 +152,8 @@ class InstallGuide(W.QWidget):
         self.steps.layout().invalidate();self.steps.updateGeometry()
         self.layout().invalidate();self.updateGeometry();self.refresh()
 
-    def resizeEvent(self,event):
-        super().resizeEvent(event)
-        if self.bound and event.size().width()!=event.oldSize().width():
-            QtCore.QTimer.singleShot(0,self.relayout)  # Text re-wraps at a new width.
-
-    def relayout(self):
-        """Re-fit after a borrowed page column changes height (e.g. 自选外观 opens the editor).
-
-        The step container sizes itself from cached size hints that are never
-        refreshed for a reparented column, so a section that grows would
-        overlap the widgets below it. While mounted, the column and each
-        container up to this guide get an explicit minimum height computed from
-        their content at the current width; recomputing from zero each time
-        lets the page shrink again. ``mount`` restores the page's own sizing.
-        """
-        for _home,host,column,_placeholder in self.panels:
-            layout=column.layout()
-            if column.parentWidget() is not host.parentWidget() or layout is None:continue
-            layout.setSizeConstraint(W.QLayout.SetDefaultConstraint)
-            chain=[];widget=column
-            while widget is not None:
-                chain.append(widget)
-                if widget is self:break
-                widget=widget.parentWidget()
-            for widget in chain:widget.setMinimumHeight(0)
-            for widget in chain:
-                if widget.layout() is None:continue
-                widget.layout().invalidate()
-                needed=(widget.layout().totalHeightForWidth(widget.width()) if widget.layout().hasHeightForWidth()
-                        else widget.layout().totalMinimumSize().height())
-                widget.setMinimumHeight(max(needed,widget.layout().totalMinimumSize().height()))
-
     def refresh(self,*_):
         if not self.bound:return
-        QtCore.QTimer.singleShot(0,self.relayout)  # After the toggled panel has shown/hidden.
         v=self.window;idle=v.process is None
         if self.built and (self.built.get('options')!=self.options() or not Path(self.built.get('path','')).is_file()):
             self.built=None;self.configured=False

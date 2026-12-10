@@ -23,22 +23,34 @@ class ReferencePlanningTests(unittest.TestCase):
         from looktool import voicelock
         current=dict(self.current,**{'appFw.so':voicelock.patch(self.current['appFw.so'])})
         target,wanted,_=direct.plan(current,self.props,'factory_reset',factory=self.reference,restore_voice=False)
-        for at,old,new in voicelock.WINDOWS:
+        for at,old,new in voicelock.WINDOWS+voicelock.MENU_WINDOWS:
             self.assertEqual(target['appFw.so'][at:at+len(new)],new)
-        self.assertFalse(voicelock.wb_presets_hidden(target['appFw.so']))
         self.assertEqual(wanted[0][voicelock.SETTING],b'\1')
         restored,_,_=direct.plan(target,self.props,'factory_reset',factory=self.reference,restore_voice=True)
         self.assertFalse(voicelock.active(restored['appFw.so']))
-    def test_voice_lock_leaves_white_balance_rows_and_has_exact_inverse(self):
+    def test_voice_menu_flags_preserve_native_checks_neighbors_and_exact_inverse(self):
         from looktool import voicelock,resourceworker
+        from test_voice_lock import MENU_CODE
+        from io import BytesIO
+        from elftools.elf.elffile import ELFFile
         ap=self.stock['appFw.so'];target=voicelock.patch(ap)
-        for at,old,_ in voicelock.WB_PRESET_WINDOWS:self.assertEqual(target[at:at+len(old)],old)
-        self.assertEqual(resourceworker.guards('voice'),[(at,new) for at,_,new in voicelock.WINDOWS])
+        segments=list(ELFFile(BytesIO(ap)).iter_segments())
+        guards=dict(resourceworker.guards('voice'))
+        for at,old,new in voicelock.MENU_WINDOWS:
+            segment=next(s for s in segments if s['p_type']=='PT_LOAD'
+                and s['p_offset']<=at and at+len(new)<=s['p_offset']+s['p_filesz'])
+            self.assertEqual(guards[segment['p_vaddr']+at-segment['p_offset']],new)
+        for at,code in MENU_CODE.items():
+            self.assertEqual(ap[at:at+len(bytes.fromhex(code))],bytes.fromhex(code))
+        for attribute,at in voicelock.MENU_DESCRIPTORS:
+            self.assertEqual(int.from_bytes(ap[at:at+4],'little'),attribute)
+            self.assertEqual(target[at:at+0x2c],ap[at:at+0x2c])
+            self.assertEqual(target[at+0x2c:at+0x46],b'\2\0'*13)
+            self.assertEqual(target[at+0x46:at+0xb8],ap[at+0x46:at+0xb8])
         self.assertEqual(voicelock.patch(target,False),ap)
         legacy=bytearray(ap)
-        for at,old,new in voicelock.WINDOWS+voicelock.WB_PRESET_WINDOWS:legacy[at:at+len(old)]=new
+        for at,old,new in voicelock.WINDOWS:legacy[at:at+len(old)]=new
         self.assertEqual(voicelock.patch(bytes(legacy),False),ap)
-        self.assertFalse(voicelock.wb_presets_hidden(voicelock.patch(bytes(legacy))))
 
     def test_sound_reset_removes_custom_loader_and_mutes_capture_without_touching_settings(self):
         import boot_sound,candidate

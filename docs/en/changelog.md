@@ -1,15 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- White Balance presets (issue #101): voice cleanup no longer hides Incandescent and the four Fluor. presets. Builds up to 3.11 changed five White Balance option rows (0x7d0..0x7d4) that had been taken for screen-reader menu controls; Sony's own label IDs identify them as White Balance presets. The voice patch now leaves them unchanged and restores their original flags on bodies that carry the 3.11 change (rebuild the local firmware, run voice-disable or factory recovery). Deleting voice audio requires only the four loaded speech-code guards, and the completion message no longer claims greyed controls. Offline and Zig-native tests only; the restored menu has not been checked on a camera.
-
-- Desktop startup (issue #94): a stale or malformed saved look job (for example a job status with `result: null`, a non-object record, or missing slot lists) no longer stops the main window from opening. The look page shows the old record as unfinished or unreadable and never retries it automatically. A malformed journal is not treated as proof that writing never began. An unreadable `desktop.json` is renamed `desktop.invalid-*.json` and kept. If the window still cannot be built, a dialog shows the reason and the path of `startup-error.log` instead of exiting silently. Offline GUI tests only; no camera access.
-
-- First trust install/restore (issue #95): inert project worker, request and report files left in `/tmp/jiritsu` by an interrupted look, probe or recovery job (for example `a7c2.probe.result` beside `lut-runtime-staged.so`) no longer stop every trust attempt at READING with `Existing temporary state needs recovery`. The trust session now runs the same pre-operation cleanup as fresh look jobs before its runtime probe: every file is saved under the job's `evidence/` and byte-checked, nothing is replayed, and an active `libJit.so` or `/etc/ld.so.preload` still stops without cleanup. The trust worker's own `a7c2.trust.*` files are not touched and keep their existing transaction checks. Offline tests only; not yet confirmed on the reporters' cameras.
-
-- In the install guide's firmware step, turning on custom looks (自选外观) or a custom sound no longer makes the pre-flash notice and the build button overlap the features card or the navigation buttons. The guide now re-fits its borrowed page section when it changes height or the window width changes, and the Generate firmware page keeps its own layout. Covered by `dev/desktop/test_install_guide_layout.py`. Layout only: no camera behavior changed and there is no physical test.
-
 ## 3.11
 
 Fixed a known custom-look bug.

@@ -9,16 +9,14 @@ def namespace():
     return sorted((TEMP_NAMES | TEMPS | {'a7c2-preview-staged.so'}) - {'libJit.so'})
 
 
-def supersede_temporary(camera, folder, record, keep=()):
+def supersede_temporary(camera, folder, record):
     """Archive inert project work files before planning a fresh device operation.
 
     This does not infer success of, or replay, the former operation. The caller
     captures current programs/settings/resources AFTER cleanup and builds new
     byte-checked writes from the requested target. Never replace libJit.so.
-    Names in ``keep`` belong to the caller's own transaction checks and are
-    neither archived nor removed here.
     """
-    names=[name for name in namespace() if name not in set(keep)]
+    names=namespace()
     if camera.temp_read('libJit.so',True) is not None:
         raise ValueError('相机执行插件仍存在，尚不能确认执行入口空闲；本次操作没有开始，请等待当前操作结束')
     if camera.read('/etc/ld.so.preload',True):
