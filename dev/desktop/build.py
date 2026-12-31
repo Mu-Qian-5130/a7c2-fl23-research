@@ -104,10 +104,6 @@ def main():
     refresh_assets(ROOT)
     install_files()
     check_build_inputs()
-    if sys.platform=='darwin' and any(not (ROOT/'src/desktopapp/assets/image-tools'/name).is_file()
-                                     for name in ('debugfs','e2fsck')):
-        from native_image_tools import prepare
-        prepare(args.workpath.resolve()/'native-image-tools')
     subprocess.run([sys.executable,'-m','PyInstaller','--noconfirm',
                     '--distpath',str(output),'--workpath',str(args.workpath.resolve()),
                     str(ROOT/'dev/desktop/desktop.spec')],cwd=ROOT,check=True)

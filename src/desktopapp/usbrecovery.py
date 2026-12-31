@@ -1,10 +1,18 @@
-"""Prepare a manual card recovery by changing only Sony's version metadata."""
+"""Change Sony's two-byte updater version metadata via USB."""
 from pathlib import Path
+import re
 
 from .paths import write_json
 
 VERSION_PATH = '/setting/updater/dat4'
 TARGET = b'\x00\x02'
+
+
+def version_bytes(value):
+    if not re.fullmatch(r'[0-9]\.[0-9]{2}', value):
+        raise ValueError('版本号使用 Sony 格式，例如 2.00、3.20，而不是 3.2.0')
+    major, minor = value.split('.')
+    return int(major, 16), int(minor, 16)
 
 
 def run(args, job, *, factory=None):
@@ -20,7 +28,6 @@ def _run(args, job, *, factory, target_version, recovery):
     setup_runtime()
     from looktool.devicesession import Camera, modules
     from looktool.power import require_power
-    from .firmwarelocal import version_bytes
     major,minor=version_bytes(target_version)
     target=bytes((minor,major))
     require_power(confirmed=args.get('power_confirmed', False))

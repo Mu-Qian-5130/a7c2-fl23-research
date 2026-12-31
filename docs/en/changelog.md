@@ -1,5 +1,10 @@
 # Changelog
 
+## dev (in progress)
+
+- Scoped the desktop client strictly to **Write Trust (install/restore camera public key & optional pre-flash settings)**, **Write Filters (USB/SSH `.a7look` writes & offline conversion)**, and **Shutter Sounds (USB/SSH custom audio writes & toggles)**.
+- Removed the Generate Firmware, Setup Guide, and Factory Recovery Builder pages along with local firmware-building modules and macOS `e2fsprogs` image tooling dependencies.
+
 ## 3.20 · 2026-12-21
 
 - Choose a full installation or a two-step SD card update when opening the guide. The Mac distribution omits Windows driver setup, modules and utilities.

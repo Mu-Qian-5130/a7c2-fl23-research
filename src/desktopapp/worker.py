@@ -42,32 +42,17 @@ def run(action, args, job):
         if sys.platform!='darwin' or os.geteuid()!=0:raise RuntimeError('Self-test requires an authorized Mac worker')
         write_json(data_root()/'authorization-self-test.private.json',dict(euid=os.geteuid(),camera_io=False))
         return dict(euid=os.geteuid(),home=str(Path.home()),data_root=str(data_root()),camera_io=False)
-    if action == 'factory_prepare':
-        from . import official
-        return official.prepare(args['source'])
-    if action=='firmware_build':
-        from .firmwarelocal import build
-        return build(args,job)
-    if action=='usb_restore_version':
-        from .usbrecovery import run as version_restore
-        return version_restore(args,job)
     if action=='usb_set_version':
         from .usbrecovery import set_version
         return set_version(args,job)
     if action=='firmware_settings_install':
         from .usbsettings import run as settings_install
         return settings_install(args,job)
-    if action=='firmware_factory_build':
-        from .firmwarefactory import build
-        return build(args,job)
-    if action=='firmware_trust_prepare':
-        from .firmwaretrust import prepare
-        return prepare(args,job)
     if action in ('firmware_trust_install','firmware_trust_verify','firmware_trust_restore'):
         from .trustinstall import run as trust_install
         return trust_install(action,args,job)
-    if action in ('ssh_compile_looks','ssh_compile_sound','ssh_compile_sound_switch','ssh_apply_update','ssh_verify_update','ssh_connect','ssh_prepare_version',
-                  'ssh_save_looks','ssh_sound_custom','ssh_sound_switch','ssh_sound_task','ssh_restore_version'):
+    if action in ('ssh_compile_looks','ssh_compile_sound','ssh_compile_sound_switch','ssh_apply_update','ssh_verify_update','ssh_connect',
+                  'ssh_save_looks','ssh_sound_custom','ssh_sound_switch','ssh_sound_task'):
         from .sshupdates import run as ssh_updates
         return ssh_updates(action,args,job)
     if action in ('driver_scan', 'driver_install', 'driver_uninstall', 'usb_prepare', 'mac_unmount'):
@@ -97,12 +82,6 @@ def run(action, args, job):
     if action=='usb_stability':
         from .usbcheck import run as check_usb
         return check_usb(job)
-    if action == 'backup_inspect':
-        from looktool import checkpoint
-        manifest, target = checkpoint.load_target(args['backup'])
-        return {'model': manifest['model'], 'firmware': manifest['version'],
-                'files': len(target), 'legacy_backup': manifest.get('legacy_raw', False),
-                'limitations': manifest.get('limitations', []), 'camera_io': False}
     if action == 'compile_look':
         from .actions.look_compiler import run as compile_look
         return compile_look(args)

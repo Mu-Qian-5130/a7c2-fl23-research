@@ -1,8 +1,8 @@
 # <img src="docs/assets/sony-cloud-logo.png" width="38" alt=""> Sony Imaging Cloud · A7C II Tools
 
-Customize firmware for the **Sony A7C II (ILCE-7CM2)**. Add Creative Looks, change shutter sounds and choose how the camera displays shooting information.
+Desktop companion tool for the **Sony A7C II (ILCE-7CM2)** focused on **writing camera trust keys, writing Creative Looks (filters), and writing custom shutter sounds** (firmware generation removed).
 
-[简体中文](README.zh-CN.md) · [Download 3.20](#download) · [Install or upgrade](#install-or-upgrade) · [FAQ](#faq) · [Changelog](docs/en/changelog.md) · [Sony Imaging Cloud](https://sony.leonardsaikou.top/) · [Mobile app repository](https://github.com/QAQLeonard/sony-imaging-cloud)
+[简体中文](README.zh-CN.md) · [Download](#download) · [Core features](#core-features) · [FAQ](#faq) · [Changelog](docs/en/changelog.md) · [Sony Imaging Cloud](https://sony.leonardsaikou.top/) · [Mobile app repository](https://github.com/QAQLeonard/sony-imaging-cloud)
 
 > [!WARNING]
 >
@@ -41,39 +41,18 @@ Customize firmware for the **Sony A7C II (ILCE-7CM2)**. Add Creative Looks, chan
 
 [3.20 release notes and checksums](https://github.com/QAQLeonard/a7c2-tools/releases/tag/v3.20) · [All releases](https://github.com/QAQLeonard/a7c2-tools/releases)
 
-## Install or upgrade
+## Core features
 
-Back up your photos and charge the battery to at least 50%. Use Sony’s official **A7C II firmware 2.01** as the source. The original file and the update you generate are both named `BODYDATA.DAT`. Keep them in separate folders.
+The `dev` branch focuses strictly on camera writing workflows and **no longer generates firmware packages or factory recovery images**:
 
-The setup guide asks **“Has this camera ever run version 3.0 or later?”**
-
-- **First installation / Unsure** (首次安装／不确定) — Generate the firmware, install the public key and write the settings. Wait for the app to confirm that USB activity has finished. Unplug USB and **leave the camera on for the SD card update**.
-- **Previously installed** (已安装过) — Generate the firmware, put the file at the root of the SD card and start the update from the camera menu.
-
-The guide doesn't check whether the camera already trusts the key. To change your answer, select **Choose again** (重新选择) at the top.
-
-<details>
-<summary><strong>First installation</strong> — Step-by-step guide</summary>
-
-1. Set the camera's USB connection to **Mass Storage**. Connect one camera at a time, directly to the computer with a USB data cable.
-2. On Windows, select **准备两阶段驱动并测试连接（自动）** to set up the drivers. Wait for the log to show **服务连接成功，驱动准备结束**. You can then run the read-only USB stability test in **Advanced settings** (高级设置). On Mac, skip this step.
-3. In **Generate firmware** (生成固件), select Sony's 2.01 file and choose the features you want. Save the new `BODYDATA.DAT` at the root of the SD card. Safely eject the card and insert it into the camera.
-4. Under **First Trust** (首次授信), connect the camera by USB and select **通过 USB 安装机身公钥** to install the public key. Keep the recovery record the app saves. Skip this step if the camera already trusts the key.
-5. Select **通过 USB 写入本次功能配置** to write the settings. Once the app confirms that reading and writing have finished, unplug USB. **Keep the camera on and start the SD card update immediately.**
-
-</details>
-
-**SD card update** — With the card in the camera, go to **MENU → Setup → Setup Option → Version → Software Update**. Keep the camera powered throughout the update. Afterwards, check the firmware version and the features you selected.
-
-## Everyday use
-
-| Goal | Steps |
+| Feature | What it does |
 | --- | --- |
-| Add more Creative Look slots | In **Generate firmware**, choose 6, 12 or 18 slots. The default is 12. You can also enable FL2 and FL3. |
-| Replace a look | Open **Filters** (滤镜), choose a slot, import an `.a7look` file and enter a name. Only the selected slots change. |
-| See which look I used | Playback shows the look ID saved at capture, such as `NC`, `CC` or `T018`. Replacing a look later leaves that ID intact. Stock looks and photos without an ID display as before. |
-| Change the shutter sound | Set the speaker sound separately for the mechanical and electronic shutters. You'll still hear the physical movement of the mechanical shutter. |
-| Adjust the shooting display | Rotate shooting information when holding the camera vertically, or show the level and histogram together. Menus stay in landscape orientation. |
+| **Write Trust** | Install the owner public key via USB (preserving the original backup), restore the stock Sony key, or write optional pre-flash settings before flashing an external self-signed firmware. |
+| **Write Filters (Looks)** | Batch write or restore `.a7look` Creative Looks over USB or Wi-Fi SSH (slots 1–18, custom names & menu icons), plus offline DCP/CUBE → `.a7look` + `.dcp` conversion and Lightroom plugin setup. |
+| **Shutter Sounds** | Import audio/video clips, trim, adjust gain, preview on PC, and write or toggle electronic/mechanical speaker shutter sounds over USB or Wi-Fi SSH (with stock sound restore). |
+| **USB Drivers & Advanced** | Two-stage Windows USB driver setup (with Zadig guide), read-only USB stability check, SSH connection settings, and USB version metadata editor. |
+
+Back up your photos and charge the battery to at least 50% before any camera write. Set camera USB mode to **Mass Storage**; on Windows, complete USB driver setup first.
 
 Six looks are included. Find more on [Sony Imaging Cloud](https://sony.leonardsaikou.top/). With compatible firmware installed, the [Android and iOS apps](https://github.com/QAQLeonard/sony-imaging-cloud/releases/latest) let you assign several looks at once and edit menu icons using one to four characters. Editing an icon leaves the photo ID unchanged.
 

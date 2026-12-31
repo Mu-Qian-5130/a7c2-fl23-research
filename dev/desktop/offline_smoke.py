@@ -1,46 +1,7 @@
-"""Exercise packaged imports, assets and an actual native compile, without USB."""
+"""Exercise packaged imports, assets and offline contracts, without USB."""
 import importlib
 from pathlib import Path
 import tempfile
-
-
-def check_firmware_packaging():
-    """Exercise the packaged WBI recipe and exact TAR replacement machinery."""
-    import io
-    import tarfile
-    import zlib
-    from desktopapp import firmwarearchive, firmwarelocal, firmwarewbi
-    with tempfile.TemporaryDirectory(prefix='a7c2-wbi-packaging-') as temporary:
-        folder=Path(temporary)
-        original=b'WBI2'+bytes(range(256))*4
-        source=folder/'source.img';source.write_bytes(original)
-        edited=folder/'edited.img';prepared=firmwarewbi.invalidate_packaged_wbi(source,edited)
-        assert edited.read_bytes()==b'WBI3'+original[4:] and prepared['changed_offsets']==[3]
-        manifest=f'0,{zlib.crc32(original):08x},{len(original):08x},000001a4,0,0,root,root,-1,-1,dev/nflasha5,\n'.encode()
-        revised,changed=firmwarelocal.rewrite_sum(manifest,{firmwarewbi.IMAGE_NAME:edited})
-        assert changed==[firmwarewbi.IMAGE_NAME]
-        sums=folder/'part_image.sum';sums.write_bytes(revised)
-        raw=io.BytesIO()
-        with tarfile.open(fileobj=raw,mode='w',format=tarfile.GNU_FORMAT)as archive:
-            for name,payload in [(firmwarewbi.IMAGE_NAME,original),(firmwarewbi.SUM_NAME,manifest)]:
-                member=tarfile.TarInfo(name);member.size=len(payload)
-                member.uid=123;member.gid=456;member.mtime=1700000000
-                archive.addfile(member,io.BytesIO(payload))
-        original_tar=raw.getvalue()+b'original TAR trailer retained\xff'
-        output=folder/'output.tar'
-        scope=firmwarearchive.replace_members(io.BytesIO(original_tar),
-            {firmwarewbi.IMAGE_NAME:edited,firmwarewbi.SUM_NAME:sums},output)
-        assert scope['original_headers_padding_trailer_preserved']
-        with tarfile.open(output,mode='r:')as archive:
-            final=firmwarewbi.audit_packaged_wbi(archive,source)
-            offset=archive.getmember(firmwarewbi.IMAGE_NAME).offset_data
-        corrupted=bytearray(output.read_bytes());corrupted[offset:offset+len(original)]=bytes(len(original))
-        with tarfile.open(fileobj=io.BytesIO(corrupted),mode='r:')as archive:
-            try:firmwarewbi.audit_packaged_wbi(archive,source)
-            except ValueError:pass
-            else:raise AssertionError('Frozen package accepted the withdrawn blank WBI method')
-    return dict(R5_one_byte_recipe='passed',final_archive_WBI_CRC='passed',
-                original_TAR_bytes='passed',blank_WBI_rejected=True,camera_io=False)
 
 
 def check_dcp_conversion(selected):
@@ -232,35 +193,6 @@ def check_look_identity(selected):
     return dict(wire_cases=cases,old_v2_without_id='passed',camera_io=False)
 
 
-def check_native_look_compiler():
-    """Compile the actual model builders without depending on emulator JIT."""
-    import contextlib,io,sys
-    from desktopapp.lookidentity import source_directory
-    from looktool.nativebuild import zig_command
-    source=source_directory();compiler=zig_command()[0]
-    missing=object();previous=sys.modules.get('unicorn',missing)
-    sys.modules['unicorn']=None
-    sys.path.insert(0,str(source))
-    try:
-        from build_ap_extra_look_model import build
-        results=[]
-        with tempfile.TemporaryDirectory(prefix='a7c2-model-compile-') as temporary:
-            for slots in (7,18):
-                folder=Path(temporary)/str(slots)
-                with contextlib.redirect_stdout(io.StringIO()):
-                    report=build(compiler,folder,0x98d0200,slots)
-                assert report['slots']==slots and report['new_model_items']==12+slots
-                assert len(report['layout']['values'])==11*(slots-6)
-                assert len(report['layout']['descriptors'])==11*(slots-6)
-                assert (folder/'model.elf').read_bytes()[:4]==b'\x7fELF'
-                results.append(dict(slots=slots,model_bytes=report['bytes']))
-        return dict(models=results,Unicorn_import_blocked=True,camera_io=False)
-    finally:
-        sys.path.remove(str(source))
-        if previous is missing:sys.modules.pop('unicorn',None)
-        else:sys.modules['unicorn']=previous
-
-
 def run():
     # This guard precedes all application imports and remains active for the run.
     import usb.core
@@ -271,7 +203,7 @@ def run():
     setup_runtime()
     import json,sys
     from desktopapp.paths import ROOT
-    sys.path[:0]=[str(ROOT/'src/vertical'),str(ROOT/'src/shutter_sound')]
+    sys.path[:0]=[str(ROOT/'src/shutter_sound')]
     from PySide6.QtWidgets import QApplication
     app=QApplication.instance() or QApplication([])
     from desktopapp import presets
@@ -304,63 +236,26 @@ def run():
     from capstone import Cs,CS_ARCH_ARM,CS_MODE_THUMB
     instruction=bytes(Ks(KS_ARCH_ARM,KS_MODE_THUMB).asm('bx lr')[0])
     assert next(Cs(CS_ARCH_ARM,CS_MODE_THUMB).disasm(instruction,0)).mnemonic=='bx'
-    from desktopapp import imageedit,trustworker
-    image_tools=imageedit.check_environment()
-    from desktopapp.lookidentity import source_directory
-    native_source=source_directory()
-    assert (native_source/'build_cp_frame_identity.py').is_file()
-    assert (native_source/'unhook_ap_extra_look_model.py').is_file()
-    native_look_compiler=check_native_look_compiler()
+    from desktopapp import trustworker
     with tempfile.TemporaryDirectory(prefix='a7c2-trust-smoke-') as temporary:
         folder=Path(temporary)
         for mode in (0,2):
             data=bytes(16384) if mode else b''
             compiled=trustworker.build(folder/str(mode),mode,512,16384,data,data)
             assert compiled.read_bytes()[:4]==b'\x7fELF' and compiled.stat().st_size<=65536
-    for name in ('desktopapp.cameraapi','desktopapp.lookidentity','desktopapp.firmwarefeatures',
-                 'desktopapp.firmwarelocal','desktopapp.cameraoperations','looktool.extraap',
-                 'looktool.extraslots','looktool.fixedbankcode','verticaltool.portraitworker'):
+    for name in ('desktopapp.cameraapi','desktopapp.cameraoperations','desktopapp.trustinstall',
+                 'desktopapp.sshupdates','desktopapp.usbrecovery','desktopapp.usbsettings',
+                 'desktopapp.actions.sound','desktopapp.actions.look_compiler'):
         importlib.import_module(name)
-    from verticaltool import imagebank, portraitbank, portraitworker
-    import struct
-    with tempfile.TemporaryDirectory(prefix='a7c2-portrait-smoke-') as temporary:
-        plans=[]
-        for group in (0,1):
-            count=7844 if group==0 else 7880
-            slots=(count+1)&~1
-            raw=bytearray(struct.pack('<8sHHI',imagebank.MAGIC,8,group,count|(slots<<12)))
-            raw.extend(b'\xff\xff'*slots);base=len(raw)
-            if group==1:
-                # Sony's original Creative Look panel (0x291) with its 20-byte slice options.
-                struct.pack_into('<H',raw,16+2*0x291,(len(raw)-base)//4)
-                raw.extend(struct.pack('<IIHH',0x1a000000+8192+0x291,0x48000000,8,8))
-                raw.extend(bytes.fromhex('020001000000000000007e0000007e0000000000'))
-                raw.extend(struct.pack('<II',16,36)+bytes(16))
-            # One existing payload, after all metadata, large enough to relocate for the new records.
-            struct.pack_into('<H',raw,16,(len(raw)-base)//4)
-            raw.extend(struct.pack('<IIHHII',0x1a000000+group*8192,0x40000000,8,8,2048,16))
-            raw.extend(bytes(range(256))*8)
-            original,target,plan=portraitbank.prepare(bytes(raw),group)
-            assert portraitbank.prepare(target,group)==(original,target,plan)
-            assert imagebank.apply(target,plan,reverse=True)==original
-            plans.append(plan)
-        frames=portraitworker.build(plans,bytes(128),temporary,
-            ap_windows=[dict(offset=32,before_hex=bytes(4).hex(),after_hex=b'NEW!'.hex())])
-        assert Path(frames['path']).read_bytes()[:4]==b'\x7fELF'
-        assert Path(frames['path']).stat().st_size<=65536
-    firmware_packaging=check_firmware_packaging()
     audio_conversion=check_audio_conversion()
     dcp_conversion=check_dcp_conversion(selected)
     from looktool.measuredmodel import Response
     model=Response(ROOT/'calibration/a7c2-2.01.virtual.npz')
-    return dict(camera_io=False,firmware_packaging=firmware_packaging,
+    return dict(camera_io=False,
                 look_identity=look_identity,look_editor_eighteen_slots='passed',
                 profile_library_directory=str(library),profile_library_count=len(profiles),
                 bundled_six_looks=list(presets.NAMES),project_imports='passed',
-                native_source_set='passed',native_cross_compile='passed',
-                native_look_compiler=native_look_compiler,
+                native_cross_compile='passed',
                 native_assembler_disassembler='passed',password_ssh_dependencies='passed',
-                portrait_frames_compile_and_inverse='passed',
-                image_tools={name:str(path) for name,path in (image_tools or {}).items()},
                 audio_conversion=audio_conversion,standalone_dcp_conversion=dcp_conversion,
                 measured_response='loaded')

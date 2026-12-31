@@ -229,7 +229,7 @@ def compile_sound_switch(folder,selection,enabled,output):
 
 def prepare_version_restore(connection,output,*,source_version=VERSION,target_version='2.00'):
     """Use Sony's two-byte VersionFile format, not a display-string patch."""
-    from .firmwarelocal import version_bytes
+    from .usbrecovery import version_bytes
     major,minor=version_bytes(source_version);expected=bytes((minor,major))
     major,minor=version_bytes(target_version);target=bytes((minor,major))
     actual=connection.read('/setting/updater/dat4')

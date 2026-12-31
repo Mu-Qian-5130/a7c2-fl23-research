@@ -53,19 +53,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python dev/desktop/prepare_assets.py
-      - name: Build native macOS image tools
-        if: runner.os == 'macOS'
-        run: python dev/desktop/native_image_tools.py
       - name: Focused desktop contracts
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -p no:faulthandler dev/desktop/test_packaging.py dev/desktop/test_source_layout.py dev/desktop/test_macos_host.py dev/desktop/test_macadmin.py dev/desktop/test_compiler_cache.py dev/desktop/test_look_identity.py dev/desktop/test_more_look_slots.py dev/desktop/test_advertised_look_slots.py dev/desktop/test_firmware_source_slots.py dev/desktop/test_firmware_input_bounds.py src/looks/tests/test_lookfile.py -q
+        run: python -m pytest -p no:faulthandler dev/desktop/test_scoped_tool_no_firmware_build.py dev/desktop/test_trust_controls.py dev/desktop/test_trust_installer.py dev/desktop/test_macos_host.py dev/desktop/test_macadmin.py dev/desktop/test_compiler_cache.py src/looks/tests/test_lookfile.py -q
       - name: SciPy Mach-O header contracts
         run: python -m pytest dev/desktop/test_macos_binary.py -q
-      - name: Startup consent and native resources (no USB)
+      - name: Startup consent and audio contracts (no USB)
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -p no:faulthandler dev/desktop/test_disclaimer.py dev/desktop/test_firmware_custom_sound.py dev/desktop/test_resource_files_native.py dev/vertical/test_nativeportrait.py -q
+        run: python -m pytest -p no:faulthandler dev/desktop/test_disclaimer.py dev/desktop/test_current_sound_actions.py dev/desktop/test_targeted_sound_ui.py dev/desktop/test_look_editor.py -q
       - name: Build native package
         run: python dev/desktop/build.py
       - name: Windows packaged startup

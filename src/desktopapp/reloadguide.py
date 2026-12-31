@@ -1,7 +1,7 @@
 """User-visible cold reload steps, shared by the log and completion dialog."""
 
 PREFLASH_SETTINGS = (
-    '先生成对应固件并将 BODYDATA.DAT 放入 SD 卡，再通过 USB 写入所选功能配置。'
+    '将待刷入的自签 BODYDATA.DAT 放入 SD 卡后，可通过 USB 写入所选刷前配置。'
     '配置读写结束后，拔掉 USB，保持电池在机内并保持开机，直接在相机菜单启动卡刷。'
     '卡刷前不要关机或取电池；如果中途已关机、重启或取电池，请重新写入配置后再立即卡刷，'
     '否则 FL2／FL3 等刷前设置可能被旧程序改回。'

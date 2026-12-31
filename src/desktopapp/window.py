@@ -8,7 +8,6 @@ import uuid
 from PySide6 import QtCore, QtGui, QtWidgets as W
 from . import VERSION
 from . import jobs
-from . import presets
 from . import reloadguide
 from .disclaimer import require_consent
 
@@ -19,10 +18,11 @@ from .paths import ROOT, data_root, load_settings, write_json
 from .theme import WINDOW as STYLE, asset
 
 NAVIGATION = (
-    ('install','安装向导','firmware'),('drivers','安装驱动','driver'),
-    ('trust','首次授信','trust'),('firmware','生成固件','firmware'),
-    ('looks','滤镜','looks'),('sound','快门音效','sound'),
-    ('recovery','一键恢复','restore'),('advanced','高级设置','connection'),
+    ('drivers','安装驱动','driver'),
+    ('trust','写入授信','trust'),
+    ('looks','写入滤镜','looks'),
+    ('sound','快门音效','sound'),
+    ('advanced','高级设置','connection'),
 )
 
 
@@ -126,15 +126,14 @@ class Window(W.QMainWindow):
         self.pages = W.QStackedWidget()
         right.addWidget(self.pages, 1)
         self.page_widgets={}
-        builders=(('install',self.install_guide_page),('drivers',self.connection_page),
-                  ('recovery',self.recovery_page),('looks',self.look_page),('sound',self.sound_page),
-                  ('firmware',self.firmware_page),('trust',self.trust_page),('advanced',self.advanced_settings_page))
+        builders=(('drivers',self.connection_page),('trust',self.trust_page),
+                  ('looks',self.look_page),('sound',self.sound_page),
+                  ('advanced',self.advanced_settings_page))
         for key,build in builders:
             build();self.page_widgets[key]=self.pages.widget(self.pages.count()-1)
-        self.install_guide.bind()
         self.nav.currentItemChanged.connect(lambda item,previous:self.show_page(item.data(QtCore.Qt.UserRole))if item else None)
-        self.description.setText('电脑端制作与编辑\nSSH / USB 更新 · ' + VERSION)
-        self.select_page('install')
+        self.description.setText('写入授信 · 滤镜 · 快门音效\nUSB / SSH · ' + VERSION)
+        self.select_page('trust')
         self.polish_pages()
         footer = W.QFrame()
         footer.setObjectName('footer')
@@ -153,7 +152,7 @@ class Window(W.QMainWindow):
         self.status_dot.setObjectName('statusDot')
         bottom.addWidget(self.status_dot, 0, QtCore.Qt.AlignVCenter)
         bottom.addSpacing(2)
-        self.status = W.QLabel('就绪。请按安装向导逐步操作；启动软件不会访问相机。')
+        self.status = W.QLabel('就绪。本工具仅支持写入授信、写入滤镜和快门音效；启动软件不会访问相机。')
         self.status.setObjectName('statusText')
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
@@ -222,9 +221,7 @@ class Window(W.QMainWindow):
         self.nav.setCurrentItem(self.nav_items[key])
 
     def show_page(self,key):
-        self.install_guide.mount(key=='install')
         self.pages.setCurrentWidget(self.page_widgets[key])
-        self.install_guide.refresh()
 
     def box(self, layout, title):
         group = W.QGroupBox(title)
@@ -321,13 +318,6 @@ class Window(W.QMainWindow):
     def direct_args(self, group, **values):
         work = self.work(group)
         return dict(self.common(), workspace=work, **{key: value for key, value in values.items() if key != 'mode'})
-
-
-    def install_guide_page(self):
-        from .installguide import InstallGuide
-        layout=self.page('安装向导',f'选择这台相机的安装情况，按提示完成 {VERSION} 安装。')
-        layout.parentWidget().parentWidget().layout().setContentsMargins(28,22,28,20)
-        self.install_guide=InstallGuide(self);layout.addWidget(self.install_guide,0,QtCore.Qt.AlignTop);layout.addStretch()
 
 
     def driver_step_failed(self,action):
@@ -427,290 +417,25 @@ class Window(W.QMainWindow):
         layout.addWidget(hint)
         layout.addStretch()
 
-    def recovery_page(self):
-        layout=self.page('一键恢复','先将版本设为 2.00，再手动卡刷原厂内容恢复包。')
-        self.recovery_transport=self.transport_controls(layout,'recovery')
-        self.recovery_transport.usb.setText('USB · 版本准备')
-        self.recovery_usb_panel=W.QWidget();self.recovery_usb_panel.setObjectName('recoveryUsbPanel')
-        usb=W.QVBoxLayout(self.recovery_usb_panel);usb.setContentsMargins(0,0,0,0);usb.setSpacing(10)
-        self.recovery_usb_controls(usb);layout.addWidget(self.recovery_usb_panel)
-        self.recovery_ssh_panel=W.QWidget();self.recovery_ssh_panel.setObjectName('recoverySshPanel')
-        ssh=W.QVBoxLayout(self.recovery_ssh_panel);ssh.setContentsMargins(0,0,0,0);ssh.setSpacing(10)
-        self.recovery_ssh_controls(ssh);layout.addWidget(self.recovery_ssh_panel)
-        form=self.box(layout,'2. 生成原厂内容恢复包 · 电脑离线完成')
-        self.field(form,'factory_voice_firmware','官方 2.01 BODYDATA.DAT',kind='file',filter='Sony firmware (*.DAT)')
-        self.field(form,'factory_package_output','保存位置',value=self.work('factory-firmware'),kind='directory')
-        self.button(layout,'生成原厂内容恢复包','firmware_factory_build',
-            lambda:dict(sony_firmware=self.text('factory_voice_firmware'),workspace=self.text('factory_package_output'),automatic_identity=True),primary=True)
-        download=W.QPushButton('打开索尼官方 2.01 固件下载页')
-        from .screenreader import DOWNLOAD_URL
-        download.clicked.connect(lambda:QtGui.QDesktopServices.openUrl(QtCore.QUrl(DOWNLOAD_URL)))
-        layout.addWidget(download);self.buttons.append(download)
-        note=W.QLabel('3. 版本准备完成并按提示重开后，将生成的 BODYDATA.DAT 放到 SD 卡根目录，'
-            '在相机菜单手动更新。完成后检查菜单、拍摄与回放。\n'
-            '恢复包保留官方 2.01 的机身程序、资源与包头版本，使用当前工具签名。'
-            '单独修改版本号不会恢复原厂授信。')
-        note.setWordWrap(True);layout.addWidget(note)
-        layout.addStretch()
-        self.recovery_transport.changed.connect(self.refresh_recovery_transport)
-        self.refresh_recovery_transport();self.refresh_factory_controls()
-
-    def refresh_recovery_transport(self):
-        usb=self.recovery_transport.value()=='usb'
-        self.recovery_usb_panel.setVisible(usb);self.recovery_ssh_panel.setVisible(not usb)
-
     def advanced_settings_page(self):
-        layout=self.page('高级设置','连接设置、竖屏显示、USB 版本修改与恢复授信。日常安装请使用“安装向导”。')
+        layout=self.page('高级设置','SSH / USB 连接设置、恢复原厂授信与 USB 版本号修改。')
         self.connection_settings_controls(layout)
-        vertical=self.box(layout,'竖屏显示')
-        vertical.addRow(W.QLabel('直接保存竖屏显示开关。启用需要固件已包含竖屏资源。'))
-        controls=W.QHBoxLayout();vertical.addRow(controls)
-        self.button(controls,'启用竖屏显示','firmware_settings_install',
-            lambda:dict(self.common(),workspace=self.work('vertical-settings'),vertical=True,standalone=True))
-        self.button(controls,'关闭竖屏显示','firmware_settings_install',
-            lambda:dict(self.common(),workspace=self.work('vertical-settings'),vertical=False,standalone=True))
         self.advanced_trust_restore_button=self.trust_restore_control(layout)
         form=self.box(layout,'通过 USB 修改版本号')
         self.field(form,'usb_version_target','目标版本',value='2.00')
         self.button(layout,'通过 USB 修改版本号','usb_set_version',
             lambda:dict(self.common(),workspace=self.work('usb-version'),target_version=self.text('usb_version_target')))
-        note=W.QLabel('只修改版本资料，不更换程序或功能。格式如 2.00、2.01、3.10。恢复官方 2.01 前请设为 2.00。')
+        note=W.QLabel('只修改版本资料，不更换程序或功能。格式如 2.00、2.01、4.20。')
         note.setWordWrap(True);layout.addWidget(note);layout.addStretch()
 
-    def recovery_ssh_controls(self,layout):
-        form=self.box(layout,'1. 将版本设为 2.00 · SSH')
-        self.field(form,'factory_version_source','当前版本',value=VERSION)
-        form.addRow('目标版本',W.QLabel('2.00'))
-        self.button(layout,'通过 SSH 将版本设为 2.00','ssh_restore_version',
-            lambda:dict(self.ssh_update_args(),workspace=self.work('version-restore'),source_version=self.text('factory_version_source')),primary=True)
-        settings=W.QPushButton('SSH 连接设置…');settings.clicked.connect(lambda:self.select_page('advanced'))
-        layout.addWidget(settings);self.buttons.append(settings)
-        self.button(layout,'重开后核对本次 SSH 版本准备（可选）','ssh_verify_update',
-            lambda:dict(self.ssh_update_args(),workspace=self.settings.get('factory_version_work','')))
-
-    def recovery_usb_controls(self,layout):
-        note=W.QLabel('1. 连接相机 USB 海量存储，将更新器版本资料设为 2.00。'
-            '这一步仅修改两字节版本资料，机身程序由后续卡刷恢复。')
-        note.setWordWrap(True);layout.addWidget(note)
-        self.factory_button=W.QPushButton('通过 USB 将版本设为 2.00')
-        self.factory_button.setObjectName('factoryPrimaryAction');self.factory_button.setProperty('primary',True)
-        self.factory_button.clicked.connect(self.factory_action)
-        layout.addWidget(self.factory_button);self.buttons.append(self.factory_button)
-        self.factory_status=W.QLabel()
-        self.factory_status.setWordWrap(True);layout.addWidget(self.factory_status)
-
-    def factory_state(self):
-        work=self.settings.get('factory_usb_version_work','')
-        path=Path(work,'version-restore.private.json') if work else None
-        try:state=json.loads(path.read_text(encoding='utf-8')) if path and path.is_file() else {}
-        except (OSError,ValueError):state={}
-        return state if isinstance(state,dict) else {}
-
-    def factory_action(self):
-        self.launch('usb_restore_version',dict(self.common(),workspace=self.work('card-recovery-version')))
-
-    def refresh_factory_controls(self):
-        state=self.factory_state()
-        if state.get('phase')=='AWAITING_CARD_UPDATE':
-            message='上次版本资料 2.00 已读回，USB 读写已结束；机身程序尚未恢复。请继续手动卡刷。'
-        elif state.get('phase')=='NEEDS_REVIEW_NO_AUTOMATIC_REPLAY':
-            message='上次版本准备停止，记录已保留；请先检查日志，不要重复未知写入。'
-        else:
-            message='完成版本准备后，按提示断电重开，再手动卡刷恢复包。'
-        self.factory_status.setText(message)
-
-
-    def firmware_slot_count(self):
-        if not self.local_looks.isChecked() or not self.local_more_slots.isChecked():
-            return 6
-        return self.local_slot_count.currentData()
-
-    def refresh_firmware_source(self):
-        self.firmware_look_editor.set_slots(list(range(1,self.firmware_slot_count()+1)))
-
-    def firmware_args(self):
-        from looktool import bundle
-        self.refresh_firmware_source()
-        use_custom=self.local_looks.isChecked() and self.local_custom_looks.isChecked()
-        errors=self.firmware_look_editor.errors() if use_custom else []
-        if errors:raise ValueError(' '.join(errors))
-        custom=[{k:v for k,v in row.items() if k!='action'} for row in self.firmware_look_editor.values()] if use_custom else []
-        if custom:bundle.documents(dict(looks=custom),allow_menu_icons=True,custom_slots=len(self.firmware_look_editor.slots))
-        return dict(sony_firmware=self.text('firmware_source'),workspace=self.text('firmware_output'),
-                    update_version=self.text('firmware_update_version'),
-                    fl23=self.local_fl23.isChecked(),whitebalance=self.local_wb.isChecked(),
-                    histogram_level=self.local_histlevel.isChecked(),
-                    sound=self.local_sound.isChecked(),ssh=self.local_ssh.isChecked(),
-                    custom_looks=self.local_looks.isChecked(),vertical=self.local_vertical.isChecked(),
-                    custom_slots=self.firmware_slot_count(),
-                    precapture=False,voice_cleanup=True,
-                    automatic_identity=True,
-                    looks=custom,custom_sound=self.firmware_sound_args(),
-                    preset_pack=presets.PACK if self.local_looks.isChecked() and self.local_presets.isChecked() else None)
-
-    def firmware_sound_args(self):
-        if not(self.local_sound.isChecked()and self.local_custom_sound.isChecked()):return None
-        electronic=self.firmware_sound_electronic.isChecked()
-        mechanical=self.firmware_sound_mechanical.isChecked()
-        if not(electronic or mechanical):raise ValueError('请至少选择一种自定义快门声音的应用范围。')
-        return dict(source=self.text('firmware_sound_source'),start=self.firmware_sound_start.value(),
-                    duration=self.firmware_sound_duration.value(),
-                    selection='both'if electronic and mechanical else'electronic'if electronic else'mechanical')
-
-    def firmware_page(self):
-        layout=self.page('本地修改官方固件',
-            '选择固件保存位置，可直接选 SD 卡根目录。生成后按安装向导所选流程继续。')
-        form=self.box(layout,'来源与输出')
-        self.field(form,'firmware_source','官方 A7C II 2.01 BODYDATA.DAT',kind='file',filter='Sony firmware (*.DAT)')
-        self.field(form,'firmware_output','保存位置（可选 SD 卡）',value=self.work('local-firmware'),kind='directory')
-        self.field(form,'firmware_update_version','更新头版本',value=VERSION).setText(VERSION)
-        layout.setSizeConstraint(W.QLayout.SetMinimumSize)
-        page_layout=layout
-        layout=self.card(page_layout,'固件功能');layout.setSpacing(2)
-        layout.setSizeConstraint(W.QLayout.SetMinimumSize)
-        self.local_fl23=W.QCheckBox('加入 FL2／FL3');self.local_fl23.setChecked(True)
-        self.local_wb=W.QCheckBox('加入自动白平衡优化');self.local_wb.setChecked(True)
-        self.local_sound=W.QCheckBox('加入快门音效与自定义声音支持');self.local_sound.setChecked(True)
-        self.local_histlevel=W.QCheckBox('DISP 直方图页同时显示水平仪')
-        self.local_histlevel.setToolTip('取景器与背屏的直方图页同时显示水平仪。')
-        self.local_looks=W.QCheckBox('应用自定义外观');self.local_looks.setChecked(True)
-        self.local_vertical=W.QCheckBox('加入竖屏显示资源');self.local_vertical.setChecked(True)
-        self.local_voice=W.QCheckBox('删除无障碍音频并禁用无障碍功能（必选，保留索引）')
-        self.local_voice.setChecked(True);self.local_voice.setEnabled(False)
-        self.local_ssh=W.QCheckBox('加入索尼云创内置接口');self.local_ssh.setChecked(True)
-        self.local_ssh.setToolTip('需要先应用自定义外观。')
-        layout.addWidget(self.local_looks)
-        self.local_looks_panel=W.QFrame();self.local_looks_panel.setProperty('subpanel',True)
-        looks=W.QVBoxLayout(self.local_looks_panel);looks.setContentsMargins(16,12,16,14);looks.setSpacing(10)
-        slots_row=W.QHBoxLayout();slots_row.setSpacing(12)
-        self.local_more_slots=W.QCheckBox('启用更多 LUT 槽位')
-        self.local_more_slots.setObjectName('firmwareMoreLookSlots')
-        self.local_more_slots.setChecked(True)
-        self.local_slot_count=W.QComboBox()
-        self.local_slot_count.setObjectName('firmwareLookSlotCount')
-        self.local_slot_count.addItem('12 槽',12)
-        self.local_slot_count.addItem('18 槽',18)
-        slots_row.addWidget(self.local_more_slots)
-        slots_row.addWidget(self.local_slot_count)
-        slots_row.addStretch()
-        looks.addLayout(slots_row)
-
-
-        looks.setSizeConstraint(W.QLayout.SetMinimumSize)
-        choices=W.QHBoxLayout();choices.setSpacing(22)
-        self.local_presets=W.QRadioButton('使用默认六款')
-        self.local_custom_looks=W.QRadioButton('自选外观')
-        self.local_look_choices=W.QButtonGroup(self.local_looks_panel)
-        for index,button in enumerate((self.local_presets,self.local_custom_looks)):
-            self.local_look_choices.addButton(button,index);choices.addWidget(button)
-        self.local_presets.setChecked(True);choices.addStretch();looks.addLayout(choices)
-        self.local_default_looks=W.QWidget();default_box=W.QVBoxLayout(self.local_default_looks)
-        default_box.setContentsMargins(0,0,0,0);default_box.setSpacing(6)
-        self.local_preset_summary=W.QLabel('默认包含以下六款，依次应用到槽位 1–6：')
-        self.local_preset_summary.setProperty('note',True);default_box.addWidget(self.local_preset_summary)
-        names=W.QGridLayout();names.setHorizontalSpacing(20);names.setVerticalSpacing(5)
-        for index,name in enumerate(presets.NAMES):
-            label=W.QLabel('%d · %s'%(index+1,name));label.setWordWrap(True)
-            label.setObjectName('firmwareDefaultLookName%d'%(index+1))
-            names.addWidget(label,index//2,index%2)
-        names.setColumnStretch(0,1);names.setColumnStretch(1,1);default_box.addLayout(names)
-        looks.addWidget(self.local_default_looks)
-        self.local_custom_looks_panel=W.QWidget();custom_box=W.QVBoxLayout(self.local_custom_looks_panel)
-        custom_box.setContentsMargins(0,0,0,0);custom_box.setSpacing(8)
-        custom_box.setSizeConstraint(W.QLayout.SetMinimumSize)
-        from .lookeditor import LookEditor
-        self.firmware_look_editor=LookEditor(write_only=True,for_firmware=True);custom_box.addWidget(self.firmware_look_editor)
-        custom_note=W.QLabel('外观文件中附带的菜单图标会一同加入固件；未选择的已有槽位保持原样，新槽位使用原生 ST。')
-        custom_note.setWordWrap(True);custom_note.setProperty('note',True);custom_box.addWidget(custom_note)
-        looks.addWidget(self.local_custom_looks_panel)
-        panel_row=W.QHBoxLayout();panel_row.setContentsMargins(48,4,0,8);panel_row.addWidget(self.local_looks_panel)
-        layout.addLayout(panel_row)
-        def refresh_looks():
-            on=self.local_looks.isChecked()
-            self.local_looks_panel.setVisible(on);self.local_looks_panel.setEnabled(on)
-            self.local_default_looks.setVisible(on and self.local_presets.isChecked())
-            self.local_custom_looks_panel.setVisible(on and self.local_custom_looks.isChecked())
-            self.local_custom_looks_panel.updateGeometry();self.local_looks_panel.updateGeometry()
-        def custom_changed(checked):
-            self.local_ssh.setEnabled(checked)
-            if not checked:self.local_ssh.setChecked(False)
-            refresh_looks()
-            self.refresh_firmware_source()
-        def slots_changed(checked):
-            self.local_slot_count.setEnabled(checked)
-            self.refresh_firmware_source()
-        self.local_looks.toggled.connect(custom_changed)
-        self.local_more_slots.toggled.connect(slots_changed)
-        self.local_slot_count.currentIndexChanged.connect(lambda _index:self.refresh_firmware_source())
-        self.local_look_choices.idToggled.connect(lambda _index,_checked:refresh_looks())
-        refresh_looks()
-        for item in (self.local_voice,self.local_fl23,self.local_wb,self.local_histlevel,self.local_sound):layout.addWidget(item)
-        sound_layout=layout
-        self.local_sound_panel=W.QFrame();self.local_sound_panel.setProperty('subpanel',True)
-        sounds=W.QVBoxLayout(self.local_sound_panel);sounds.setContentsMargins(16,12,16,14);sounds.setSpacing(10)
-        sounds.setSizeConstraint(W.QLayout.SetMinimumSize)
-        choices=W.QHBoxLayout();choices.setSpacing(22)
-        self.local_default_sound=W.QRadioButton('使用默认声音')
-        self.local_custom_sound=W.QRadioButton('自定义声音')
-        self.local_sound_choices=W.QButtonGroup(self.local_sound_panel)
-        for index,button in enumerate((self.local_default_sound,self.local_custom_sound)):
-            self.local_sound_choices.addButton(button,index);choices.addWidget(button)
-        self.local_default_sound.setChecked(True);choices.addStretch();sounds.addLayout(choices)
-        self.firmware_default_sound=W.QLabel('使用内置默认快门声音。')
-        self.firmware_default_sound.setProperty('note',True);sounds.addWidget(self.firmware_default_sound)
-        self.firmware_sound_panel=W.QWidget();sound_form=W.QFormLayout(self.firmware_sound_panel)
-        sound_form.setContentsMargins(0,0,0,0);sound_form.setHorizontalSpacing(18);sound_form.setVerticalSpacing(10)
-        sound_form.setFieldGrowthPolicy(W.QFormLayout.AllNonFixedFieldsGrow)
-        sound_form.setSizeConstraint(W.QLayout.SetMinimumSize)
-        self.field(sound_form,'firmware_sound_source','声音文件',kind='file',
-            filter='Audio / video (*.wav *.mp3 *.mp4 *.m4a *.flac *.ogg);;All files (*)')
-        sound_form.itemAt(0,W.QFormLayout.FieldRole).layout().setSpacing(10)
-        self.firmware_sound_start=W.QDoubleSpinBox();self.firmware_sound_start.setRange(0,86400)
-        self.firmware_sound_start.setDecimals(3)
-        self.firmware_sound_duration=W.QDoubleSpinBox();self.firmware_sound_duration.setRange(.01,2)
-        self.firmware_sound_duration.setDecimals(3);self.firmware_sound_duration.setValue(.08)
-        timing=W.QHBoxLayout();timing.setSpacing(10);timing.addWidget(W.QLabel('起点'))
-        timing.addWidget(self.firmware_sound_start);timing.addSpacing(14);timing.addWidget(W.QLabel('长度'))
-        timing.addWidget(self.firmware_sound_duration);timing.addStretch()
-        sound_form.addRow('片段（秒）',timing)
-        targets=W.QHBoxLayout();targets.setSpacing(24)
-        self.firmware_sound_electronic=W.QCheckBox('电子快门');self.firmware_sound_electronic.setChecked(True)
-        self.firmware_sound_mechanical=W.QCheckBox('机械快门')
-        targets.addWidget(self.firmware_sound_electronic);targets.addWidget(self.firmware_sound_mechanical);targets.addStretch()
-        sound_form.addRow('应用范围',targets)
-        sound_note=W.QLabel('生成时自动转换所选片段，随固件一起写入。');sound_note.setWordWrap(True)
-        sound_form.addRow(sound_note)
-        sounds.addWidget(self.firmware_sound_panel)
-        panel_row=W.QHBoxLayout();panel_row.setContentsMargins(48,4,0,8);panel_row.addWidget(self.local_sound_panel)
-        sound_layout.addLayout(panel_row)
-        def refresh_sound():
-            enabled=self.local_sound.isChecked()
-            self.local_sound_panel.setVisible(enabled)
-            self.firmware_default_sound.setVisible(enabled and self.local_default_sound.isChecked())
-            self.firmware_sound_panel.setVisible(enabled and self.local_custom_sound.isChecked())
-            self.firmware_sound_panel.updateGeometry();self.local_sound_panel.updateGeometry()
-        self.local_sound.toggled.connect(refresh_sound)
-        self.local_sound_choices.idToggled.connect(lambda _index,_checked:refresh_sound());refresh_sound()
-        for item in (self.local_vertical,self.local_ssh):sound_layout.addWidget(item)
-        layout=page_layout
-        self.firmware_config_notice=W.QLabel(reloadguide.PREFLASH_SETTINGS+
-            '已授信的机身只需写配置；卡刷包沿用原厂设置迁移，不在更新末尾执行额外配置脚本。'
-            '竖屏显示通过刷前配置启用，不增加机内开关菜单。')
-        self.firmware_config_notice.setWordWrap(True);layout.addWidget(self.firmware_config_notice)
-        layout.addSpacing(6)
-        self.button(layout,'生成本地固件候选（不访问相机）','firmware_build',self.firmware_args,primary=True)
-        self.fields['firmware_source'].textChanged.connect(self.refresh_firmware_source)
-        self.refresh_firmware_source()
-        layout.addStretch()
-
     def trust_page(self):
-        layout=self.page('首次授信','先准备固件和 SD 卡，最后通过 USB 写入配置，随后直接手动卡刷。已授信的机身无需重复安装公钥，可以只写配置。')
-        note=W.QLabel('第一次使用时安装机身公钥，软件会自动保留原始备份。已授信的相机可以直接写入刷前配置。')
+        layout=self.page('写入授信','通过 USB 为相机安装本工具公钥或恢复原厂公钥；如需卡刷外部自签固件，也可在此写入刷前配置。')
+        note=W.QLabel('第一次使用时安装机身公钥，软件会自动保留原始备份。已授信的机身无需重复安装公钥。')
         note.setWordWrap(True);layout.addWidget(note)
         self.trust_install_button=self.button(layout,'通过 USB 安装机身公钥','firmware_trust_install',
             lambda:dict(workspace=self.work('trust-install')),primary=True)
         self.trust_restore_button=self.trust_restore_control(layout)
-        self.config_group=W.QGroupBox('刷前写入配置');config=W.QVBoxLayout(self.config_group)
+        self.config_group=W.QGroupBox('刷前写入配置（卡刷前可选）');config=W.QVBoxLayout(self.config_group)
         self.config_fl23=W.QCheckBox('启用 FL2／FL3')
         self.config_vertical=W.QCheckBox('启用竖屏显示（不增加机内开关菜单）')
         self.config_voice=W.QCheckBox('关闭无障碍功能及快捷触发')
@@ -718,11 +443,7 @@ class Window(W.QMainWindow):
             widget.setChecked(True);config.addWidget(widget)
             widget.toggled.connect(self.refresh_trust_controls)
         self.config_voice.setEnabled(False)
-        for local,config_box in ((self.local_fl23,self.config_fl23),(self.local_vertical,self.config_vertical)):
-            local.toggled.connect(config_box.setChecked)
-            config_box.toggled.connect(local.setChecked)
-        config_note=W.QLabel('勾选项应与“生成固件”页一致；只写入并保存所选设置，不刷写程序。'
-            f'支持在官方 2.01 或现有 3.10／{VERSION} 上刷前准备。'+reloadguide.PREFLASH_SETTINGS)
+        config_note=W.QLabel('仅写入并保存所选设置，不生成或刷写固件程序。'+reloadguide.PREFLASH_SETTINGS)
         config_note.setWordWrap(True);config.addWidget(config_note)
         self.config_install_button=self.button(config,'通过 USB 写入所选功能配置','firmware_settings_install',
             self.feature_settings_args,primary=True)
@@ -781,9 +502,8 @@ class Window(W.QMainWindow):
         self.trust_restore_button.setEnabled(idle)
         if hasattr(self,'advanced_trust_restore_button'):self.advanced_trust_restore_button.setEnabled(idle)
         self.trust_state.setText('上次授信尚未确认完成，请查看日志，不要重复安装。' if unknown else
-            '上次操作是恢复原厂授信，安装本工具生成的固件前需要重新授信。' if restored else
+            '上次操作是恢复原厂授信，安装自签固件前需要重新授信。' if restored else
             '已保留授信记录；需要时可再次安装公钥。恢复授信会恢复原厂公钥。' if restorable else '')
-        if hasattr(self,'install_guide'):self.install_guide.refresh()
 
 
     def ssh_update_args(self,**values):
@@ -1158,7 +878,7 @@ class Window(W.QMainWindow):
         self.field(form, 'compile_icon', '菜单图标（可选）')
         self.fields['compile_icon'].setMaxLength(4)
         self.fields['compile_icon'].setPlaceholderText('自动匹配，或输入 1–4 字符，如 F400、5213、RN')
-        include_icon=W.QCheckBox('附带图标（用于机内 API／SSH／生成固件）')
+        include_icon=W.QCheckBox('附带图标（用于机内 API／SSH 写入）')
         include_icon.setChecked(True);form.addRow('',include_icon)
         include_icon.toggled.connect(self.fields['compile_icon'].setEnabled)
         compatibility=W.QLabel('名称使用完整名称；已知外观自动匹配图案。USB 直接导入请取消“附带图标”。')
@@ -1223,27 +943,6 @@ class Window(W.QMainWindow):
             except (OSError,ValueError,RuntimeError) as exc:
                 W.QMessageBox.warning(self,'上次 SSH 写入需要核对',str(exc))
                 return
-        if action in ('firmware_build','firmware_factory_build'):
-            source=str(arguments.get('sony_firmware')or'').strip()
-            if not source or not Path(source).is_file():
-                W.QMessageBox.information(self,'请选择本地固件','请先选择电脑上的官方 A7C II 2.01 BODYDATA.DAT，再生成固件。')
-                return False
-            if action=='firmware_build':
-                from .firmwarelocal import source_header
-                try:source_header(source)
-                except Exception as exc:
-                    W.QMessageBox.information(self,'请选择官方 2.01 固件',str(exc))
-                    return False
-            arguments=dict(arguments,sony_firmware=source)
-        if action=='firmware_build' and not (hasattr(self,'install_guide') and (self.install_guide.pending=='firmware_build' or self.install_guide.upgrading)):
-            W.QMessageBox.information(self,'卡刷前先写入配置',
-                '生成只处理电脑文件。'+reloadguide.PREFLASH_SETTINGS+
-                '已授信的机身不必重新安装公钥；更新末尾不再运行额外配置脚本。')
-        if action=='firmware_trust_prepare':
-            from .firmwaretrust import validate
-            try:validate(arguments)
-            except (ValueError,OSError) as exc:
-                W.QMessageBox.information(self,'请检查离线准备来源',str(exc));return
         if action in ('firmware_trust_install','firmware_trust_verify','firmware_trust_restore'):
             from .trustinstall import validate_request
             try:validate_request(action,arguments)
@@ -1280,19 +979,15 @@ class Window(W.QMainWindow):
             scope=('仅写入并保存所选刷前配置；之后保持开机，直接手动卡刷。\n'if action=='firmware_settings_install'else
                    '保存机身原始备份并安装公钥。\n'if action=='firmware_trust_install'else
                    '从本机首次授信备份恢复原厂公钥，撤销本工具授信。\n'if action=='firmware_trust_restore'else
-                   '仅将更新器版本设为 2.00，随后手动卡刷恢复包。\n'if action in ('usb_restore_version','ssh_restore_version')else
                    '只修改版本资料。\n'if action=='usb_set_version'else
                    '按所选范围保存外观或快门声音，完成后按提示重开。\n')
-            ssh_write=action in ('ssh_save_looks','ssh_sound_custom','ssh_sound_switch','ssh_apply_update','ssh_restore_version')
+            ssh_write=action in ('ssh_save_looks','ssh_sound_custom','ssh_sound_switch','ssh_apply_update')
             connection='Wi-Fi / SSH' if ssh_write else 'USB'
             if ssh_write:
                 target=('所选 %d 个滤镜槽位'%len(arguments['operations']) if action=='ssh_save_looks' else
-                    '版本号 '+arguments['source_version']+' → 2.00（仅修改版本资料）' if action=='ssh_restore_version' else
                     {'electronic':'电子快门音效','mechanical':'机械快门音效','both':'电子与机械快门音效'}.get(arguments.get('selection'),'本次更新'))
-            if action=='usb_restore_version':target='更新器版本资料 → 2.00；之后手动卡刷'
             if action=='usb_set_version':target='更新器版本资料 → '+arguments['target_version']
-            firmware_label=(f'官方 2.01 或现有 3.10／{VERSION} 固件' if action=='firmware_settings_install' else
-                '基于官方 2.01 的研究固件' if action in ('usb_restore_version','ssh_restore_version') else '固件 2.01')
+            firmware_label=(f'官方 2.01 或已安装兼容固件' if action=='firmware_settings_install' else '固件 2.01')
             answer = W.QMessageBox.question(self, '开始相机写入',
                 scope + '目标：' + str(target) + '\n请确认机身为 ILCE-7CM2、'+firmware_label+'，电量充足（建议至少 50%）。\n'
                 '操作和读回期间保持供电、'+connection+' 连接，不要关机或断开连接。\n确认供电充足并开始？',
@@ -1303,8 +998,6 @@ class Window(W.QMainWindow):
             arguments.pop('battery', None)
         if action=='ssh_save_looks':self.settings['look_ssh_work']=arguments['workspace']
         if action in ('ssh_sound_custom','ssh_sound_switch'):self.settings['sound_ssh_work']=arguments['workspace']
-        if action=='ssh_restore_version':self.settings['factory_version_work']=arguments['workspace']
-        if action=='usb_restore_version':self.settings['factory_usb_version_work']=arguments['workspace']
         if action=='firmware_trust_install':
             if not self.settings.get('trust_install_work'):self.settings['trust_install_work']=arguments['workspace']
         if action in ('firmware_trust_install','firmware_trust_restore'):
@@ -1339,7 +1032,6 @@ class Window(W.QMainWindow):
         self.process.finished.connect(self.finished)
         self.process.errorOccurred.connect(self.process_error)
         self.process.start(command[0], command[1:])
-        if hasattr(self,'install_guide'):self.install_guide.refresh()
         return True
 
     def process_output(self):
@@ -1390,8 +1082,6 @@ class Window(W.QMainWindow):
             self.settings['look_direct_work']=result['workspace'];self.settings.pop('look_resume_source',None)
         if success and result.get('next_baseline'):
             self.settings['ssh_update_baseline']=result['next_baseline']
-        if success and action in ('firmware_build','firmware_factory_build')and result.get('baseline'):
-            self.settings['ssh_update_baseline']=result['baseline']
         for key,field in self.fields.items():self.settings[key]=field.text()
         write_json(data_root()/'desktop.json',self.settings)
         waiting=success and reloadguide.required(action,result)
@@ -1400,8 +1090,6 @@ class Window(W.QMainWindow):
         if not success:message='操作停止：'+status.get('error','进程异常退出，退出码 '+str(code))+'。请导出诊断包。'
         if not success and sys.platform=='win32'and self.driver_step_failed(action)and status.get('error_type')!='ServiceExitUnconfirmed':message+=DRIVER_HINT
         if sound_notice:message=sound_notice['status']
-        if success and action in ('firmware_build','firmware_factory_build')and result.get('signed'):
-            message='固件已生成：'+result['candidate']+'。SD 卡只需要这份 BODYDATA.DAT。'
         self.status.setText(message)
         if success and action in ('sound_import','sound_volume'):
             self.sound_preview_status.setText('电脑声音已准备好 · 音量调整 %+.0f dB · 可试听或保存'%result.get('volume_gain_db',0))
@@ -1411,8 +1099,7 @@ class Window(W.QMainWindow):
         self.refresh_status_dot()
         if success and action=='direct_looks_import'and result.get('mode')in ('install_all','look_import','slot_default')and result.get('phase')in ('COMPLETED','AWAITING_RELOAD','LOADED','COMPLETE'):
             self.look_editor.set_operations([])
-        self.refresh_look_controls();self.refresh_factory_controls();self.refresh_trust_controls()
-        self.install_guide.finished(status,success);self.install_guide.refresh()
+        self.refresh_look_controls();self.refresh_trust_controls()
         driver_notice=connectionguide.completion(action,result)if success else None
         if driver_notice:self.status.setText(driver_notice[0]);W.QMessageBox.information(self,*driver_notice)
         elif success and action=='firmware_settings_install'and result.get('standalone'):
@@ -1499,5 +1186,5 @@ def main():
     if '--smoke-test'in sys.argv:
         for key in window.page_widgets:
             window.select_page(key);app.processEvents()
-        window.select_page('install');QtCore.QTimer.singleShot(800,app.quit)
+        window.select_page('trust');QtCore.QTimer.singleShot(800,app.quit)
     return app.exec()
